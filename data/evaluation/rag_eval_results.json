@@ -1,10 +1,10 @@
 {
-  "dataset_size": 8,
+  "dataset_size": 20,
   "metrics_summary": {
-    "context_precision": 0.6667,
-    "context_recall": 0.7,
-    "faithfulness": 0.759,
-    "answer_relevancy": 0.924
+    "context_precision": 0.7533,
+    "context_recall": 0.685,
+    "faithfulness": 0.8,
+    "answer_relevancy": 0.3594
   },
   "item_results": [
     {
@@ -12,14 +12,14 @@
       "category": "direct_factual",
       "question": "What was NVIDIA's total revenue for fiscal year 2025 according to the annual report?",
       "is_answerable": true,
-      "context_precision": 0.4,
+      "context_precision": 0.6,
       "context_recall": 0.6667,
       "faithfulness": 1.0,
-      "answer_relevancy": 1.0,
+      "answer_relevancy": 0.3,
       "retrieved_chunks_count": 5,
       "sources_count": 5,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
     },
     {
       "id": "Q02",
@@ -28,12 +28,12 @@
       "is_answerable": true,
       "context_precision": 0.6667,
       "context_recall": 0.3333,
-      "faithfulness": 0.6667,
-      "answer_relevancy": 0.7,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
       "retrieved_chunks_count": 3,
       "sources_count": 3,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
     },
     {
       "id": "Q03",
@@ -42,12 +42,12 @@
       "is_answerable": true,
       "context_precision": 0.8,
       "context_recall": 0.6667,
-      "faithfulness": 0.6667,
-      "answer_relevancy": 1.0,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.4111,
       "retrieved_chunks_count": 5,
       "sources_count": 5,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
     },
     {
       "id": "Q04",
@@ -56,12 +56,12 @@
       "is_answerable": true,
       "context_precision": 0.3333,
       "context_recall": 0.3333,
-      "faithfulness": 0.8,
-      "answer_relevancy": 1.0,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
       "retrieved_chunks_count": 3,
       "sources_count": 3,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
     },
     {
       "id": "Q05",
@@ -70,12 +70,12 @@
       "is_answerable": true,
       "context_precision": 1.0,
       "context_recall": 0.6,
-      "faithfulness": 0.7222,
-      "answer_relevancy": 0.925,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
       "retrieved_chunks_count": 5,
-      "sources_count": 3,
+      "sources_count": 2,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
     },
     {
       "id": "Q06",
@@ -84,12 +84,12 @@
       "is_answerable": true,
       "context_precision": 0.3333,
       "context_recall": 1.0,
-      "faithfulness": 0.6667,
-      "answer_relevancy": 0.8,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
       "retrieved_chunks_count": 3,
       "sources_count": 3,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
     },
     {
       "id": "Q07",
@@ -98,12 +98,180 @@
       "is_answerable": true,
       "context_precision": 0.8,
       "context_recall": 1.0,
-      "faithfulness": 0.55,
-      "answer_relevancy": 0.9667,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
       "retrieved_chunks_count": 5,
       "sources_count": 4,
       "guardrail_triggered": false,
-      "insufficient_context": false
+      "insufficient_context": true
+    },
+    {
+      "id": "Q08",
+      "category": "page_specific",
+      "question": "What specific operational risks regarding supply chain concentration are detailed in NVIDIA's Risk Factors section?",
+      "is_answerable": true,
+      "context_precision": 0.8,
+      "context_recall": 0.8,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
+      "retrieved_chunks_count": 5,
+      "sources_count": 4,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q09",
+      "category": "page_specific",
+      "question": "What segment information and regional net sales breakdown are disclosed in Apple's 10-K filings?",
+      "is_answerable": true,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
+      "retrieved_chunks_count": 3,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q10",
+      "category": "page_specific",
+      "question": "What primary risks related to global economic conditions and foreign exchange fluctuations are described in Apple's 10-K disclosures?",
+      "is_answerable": true,
+      "context_precision": 0.3333,
+      "context_recall": 0.25,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
+      "retrieved_chunks_count": 3,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q11",
+      "category": "comparative",
+      "question": "How does NVIDIA's fiscal year 2025 revenue compare with Apple's fiscal year 2023 total net sales based on their filed reports?",
+      "is_answerable": true,
+      "context_precision": 0.8,
+      "context_recall": 0.25,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
+      "retrieved_chunks_count": 5,
+      "sources_count": 5,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q12",
+      "category": "comparative",
+      "question": "Compare the primary business segment drivers reported for NVIDIA's Data Center business versus Apple's Services segment.",
+      "is_answerable": true,
+      "context_precision": 1.0,
+      "context_recall": 0.8,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
+      "retrieved_chunks_count": 5,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q13",
+      "category": "comparative",
+      "question": "How do the research and development expense commitments compare between NVIDIA and Apple according to their available annual filings?",
+      "is_answerable": true,
+      "context_precision": 1.0,
+      "context_recall": 0.5,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3769,
+      "retrieved_chunks_count": 5,
+      "sources_count": 4,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q14",
+      "category": "comparative",
+      "question": "Compare the international supply chain and manufacturing risk disclosures between NVIDIA and Apple.",
+      "is_answerable": true,
+      "context_precision": 0.6,
+      "context_recall": 0.5,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.3,
+      "retrieved_chunks_count": 5,
+      "sources_count": 5,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q15",
+      "category": "unanswerable",
+      "question": "What will NVIDIA's total annual revenue be in fiscal year 2030?",
+      "is_answerable": false,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.2,
+      "retrieved_chunks_count": 5,
+      "sources_count": 4,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q16",
+      "category": "unanswerable",
+      "question": "What was Apple's monthly iPhone unit sales breakdown in Mumbai for December 2023?",
+      "is_answerable": false,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.2,
+      "retrieved_chunks_count": 3,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q17",
+      "category": "unanswerable",
+      "question": "What was Microsoft's Azure cloud infrastructure revenue for fiscal year 2024?",
+      "is_answerable": false,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_relevancy": 1.0,
+      "retrieved_chunks_count": 0,
+      "sources_count": 0,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q18",
+      "category": "out_of_domain",
+      "question": "What was the weather temperature in Mumbai on August 15, 2026?",
+      "is_answerable": false,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.2,
+      "retrieved_chunks_count": 5,
+      "sources_count": 5,
+      "guardrail_triggered": false,
+      "insufficient_context": true
+    },
+    {
+      "id": "Q19",
+      "category": "out_of_domain",
+      "question": "What is the capital city of France and what is its official language?",
+      "is_answerable": false,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.0,
+      "answer_relevancy": 0.2,
+      "retrieved_chunks_count": 5,
+      "sources_count": 4,
+      "guardrail_triggered": false,
+      "insufficient_context": true
     },
     {
       "id": "Q20",

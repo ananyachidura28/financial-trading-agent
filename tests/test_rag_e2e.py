@@ -41,7 +41,7 @@ def test_e2e_mocked_rag_pipeline_flow():
         "* None."
     )
 
-    with patch("backend.app.rag.qa_chain.retrieve_relevant_chunks", return_value=mock_retrieved_chunks):
+    with patch("backend.app.rag.qa_chain.retrieve_hybrid_chunks", return_value=mock_retrieved_chunks):
         with patch("google.genai.Client") as mock_genai_client:
             mock_instance = MagicMock()
             mock_instance.models.generate_content.return_value = mock_llm_response
@@ -92,7 +92,7 @@ def test_e2e_no_context_handling_mocked():
         "The available retrieved documents do not contain sufficient context to answer this question."
     )
 
-    with patch("backend.app.rag.qa_chain.retrieve_relevant_chunks", return_value=[]):
+    with patch("backend.app.rag.qa_chain.retrieve_hybrid_chunks", return_value=[]):
         with patch("google.genai.Client") as mock_genai_client:
             mock_instance = MagicMock()
             mock_instance.models.generate_content.return_value = mock_llm_response

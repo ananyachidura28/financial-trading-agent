@@ -9,6 +9,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from backend.app.rag.query_analyzer import analyze_query
+
 
 class QuestionCategory(str, Enum):
     DOCUMENT_RAG = "DOCUMENT_RAG"
@@ -99,13 +101,15 @@ def classify_question(query: str) -> Tuple[QuestionCategory, float]:
 
 def route_question(query: str) -> Dict[str, Any]:
     """
-    Route user question to appropriate execution engine based on intent classification.
+    Route user question to appropriate execution engine based on intent classification and query analysis.
     """
     category, confidence = classify_question(query)
+    analysis = analyze_query(query)
 
     return {
         "query": query,
         "category": category.value,
         "confidence": confidence,
         "is_rag_eligible": category == QuestionCategory.DOCUMENT_RAG,
+        "query_analysis": analysis,
     }

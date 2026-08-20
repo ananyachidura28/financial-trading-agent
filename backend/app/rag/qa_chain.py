@@ -12,6 +12,8 @@ if str(BASE_DIR) not in sys.path:
 
 from backend.app.config.settings import settings
 from backend.app.rag.retriever import retrieve_relevant_chunks
+from backend.app.rag.hybrid_retriever import retrieve_hybrid_chunks
+from backend.app.rag.context_builder import select_optimal_context_chunks, build_optimized_context_payload
 from backend.app.rag.prompts import build_financial_rag_prompt
 from backend.app.rag.guardrails import validate_query_guardrails, GUARDRAIL_DISCLAIMER_RESPONSE
 from backend.app.rag.errors import sanitize_log_message, format_user_error_message, LLMGenerationError
@@ -31,25 +33,8 @@ INSUFFICIENT_CONTEXT_ANSWER = (
 
 def build_context_string(chunks: List[Dict[str, Any]]) -> str:
     """Format top retrieved document chunks into structured text for Gemini RAG prompt."""
-    if not chunks:
-        return "No relevant document chunks retrieved."
-
-    formatted_pieces = []
-    for idx, chunk in enumerate(chunks, start=1):
-        piece = (
-            f"--- [Retrieved Chunk {idx}] ---\n"
-            f"Document ID: {chunk.get('document_id', 'Unknown')}\n"
-            f"Source File: {chunk.get('source', 'Unknown')}\n"
-            f"Page Number: {chunk.get('page_number', 'N/A')}\n"
-            f"Company: {chunk.get('company', 'Unknown')}\n"
-            f"Document Type: {chunk.get('document_type', 'Financial Report')}\n"
-            f"Chunk ID: {chunk.get('chunk_id', 'N/A')}\n"
-            f"Similarity Score: {chunk.get('similarity_score', 0.0)}\n"
-            f"Content:\n{chunk.get('content', '').strip()}\n"
-        )
-        formatted_pieces.append(piece)
-
-    return "\n\n".join(formatted_pieces)
+    payload = build_optimized_context_payload(chunks)
+    return payload["formatted_context"]
 
 
 def extract_deduplicated_sources(retrieved_chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -87,26 +72,33 @@ def generate_rag_answer(
     user_question: str,
     retrieved_chunks: List[Dict[str, Any]],
     model: Optional[str] = None,
-    relevance_threshold: float = 0.30,
+    relevance_threshold: float = 0.25,
 ) -> Dict[str, Any]:
     """
     Generate grounded financial answer using Gemini LLM from supplied retrieved chunks and metadata.
     Detects empty retrieval or low-similarity results to prevent hallucinated answers or fake citations.
     """
-    scores = [c.get("similarity_score", 0.0) for c in retrieved_chunks if "similarity_score" in c]
+    # Select optimized context chunks
+    selected_chunks = select_optimal_context_chunks(
+        chunks=retrieved_chunks,
+        max_context_chunks=5,
+        min_relevance_threshold=relevance_threshold,
+    )
+
+    scores = [c.get("similarity_score", 0.0) for c in selected_chunks if "similarity_score" in c]
     top_score = round(max(scores), 4) if scores else 0.0
     avg_score = round(sum(scores) / len(scores), 4) if scores else 0.0
 
     # 1. Grounded-Answer Safeguard: Check for empty retrieval or results below relevance threshold
-    if not retrieved_chunks or top_score < relevance_threshold:
+    if not selected_chunks or top_score < relevance_threshold:
         return {
             "query": user_question,
             "answer": INSUFFICIENT_CONTEXT_ANSWER,
             "llm_response": INSUFFICIENT_CONTEXT_ANSWER,
             "sources": [],
-            "retrieved_chunks": retrieved_chunks,
+            "retrieved_chunks": selected_chunks,
             "relevance_summary": {
-                "retrieved_chunks_count": len(retrieved_chunks),
+                "retrieved_chunks_count": len(selected_chunks),
                 "top_similarity_score": top_score,
                 "average_similarity_score": avg_score,
             },
@@ -121,8 +113,8 @@ def generate_rag_answer(
             "answer": user_err,
             "llm_response": user_err,
             "sources": [],
-            "retrieved_chunks": retrieved_chunks,
-            "relevance_summary": {"retrieved_chunks_count": len(retrieved_chunks)},
+            "retrieved_chunks": selected_chunks,
+            "relevance_summary": {"retrieved_chunks_count": len(selected_chunks)},
             "guardrail_triggered": False,
             "insufficient_context": True,
             "error": "Gemini unconfigured",
@@ -131,11 +123,11 @@ def generate_rag_answer(
     target_model = model or settings.LLM_MODEL
     client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
-    # 2. Build structured context string from retrieved chunks
-    context_text = build_context_string(retrieved_chunks)
+    # 2. Build structured context string from optimized selected chunks
+    context_text = build_context_string(selected_chunks)
 
     # 3. Extract unique, non-duplicated source references with metadata
-    sources_summary = extract_deduplicated_sources(retrieved_chunks)
+    sources_summary = extract_deduplicated_sources(selected_chunks)
 
     # 4. Construct dedicated prompt using prompts module
     prompt_payload = build_financial_rag_prompt(
@@ -179,9 +171,9 @@ def generate_rag_answer(
             "answer": user_facing_msg,
             "llm_response": user_facing_msg,
             "sources": sources_summary,
-            "retrieved_chunks": retrieved_chunks,
+            "retrieved_chunks": selected_chunks,
             "relevance_summary": {
-                "retrieved_chunks_count": len(retrieved_chunks),
+                "retrieved_chunks_count": len(selected_chunks),
                 "top_similarity_score": top_score,
                 "average_similarity_score": avg_score,
             },
@@ -195,9 +187,9 @@ def generate_rag_answer(
         "answer": llm_answer,
         "llm_response": llm_answer,
         "sources": sources_summary,
-        "retrieved_chunks": retrieved_chunks,
+        "retrieved_chunks": selected_chunks,
         "relevance_summary": {
-            "retrieved_chunks_count": len(retrieved_chunks),
+            "retrieved_chunks_count": len(selected_chunks),
             "top_similarity_score": top_score,
             "average_similarity_score": avg_score,
         },
@@ -212,11 +204,12 @@ def answer_financial_question(
     company_filter: Optional[str] = None,
     document_type_filter: Optional[str] = None,
     model: Optional[str] = None,
-    relevance_threshold: float = 0.30,
+    relevance_threshold: float = 0.25,
+    retrieval_mode: str = "hybrid",
 ) -> Dict[str, Any]:
     """
     Complete Grounded RAG Question-Answering Pipeline:
-    User Question -> Guardrail Check -> Retrieve Relevant Chunks -> Grounded Context Check -> Gemini LLM -> Answer.
+    User Question -> Guardrail Check -> Hybrid / Vector Retrieval -> Optimized Context Selection -> Gemini LLM -> Answer.
     """
     if not settings.is_gemini_configured() or not settings.is_supabase_configured():
         user_facing_msg = format_user_error_message(ValueError("GEMINI_API_KEY or Supabase configuration missing"))
@@ -251,15 +244,23 @@ def answer_financial_question(
             "insufficient_context": False,
         }
 
-    # 1. Retrieve top_k relevant chunks using vector similarity search
-    retrieved_chunks = retrieve_relevant_chunks(
-        query=query,
-        top_k=top_k,
-        company_filter=company_filter,
-        document_type_filter=document_type_filter,
-    )
+    # 1. Retrieve top_k relevant chunks using requested retrieval mode (default: "hybrid")
+    if retrieval_mode == "vector":
+        retrieved_chunks = retrieve_relevant_chunks(
+            query=query,
+            top_k=top_k,
+            company_filter=company_filter,
+            document_type_filter=document_type_filter,
+        )
+    else:
+        retrieved_chunks = retrieve_hybrid_chunks(
+            query=query,
+            top_k=top_k,
+            company_filter=company_filter,
+            document_type_filter=document_type_filter,
+        )
 
-    # 2. Generate grounded answer via Gemini LLM with relevance threshold validation
+    # 2. Generate grounded answer via Gemini LLM with optimized context selection
     return generate_rag_answer(
         user_question=query,
         retrieved_chunks=retrieved_chunks,
