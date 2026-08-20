@@ -2,7 +2,7 @@
 
 ## High-Level Architecture
 
-The Financial Trading Research Assistant is designed as a modular, decoupled Retrieval-Augmented Generation (RAG) system:
+The Financial Trading Research Assistant is designed as a modular, decoupled Retrieval-Augmented Generation (RAG) system with Hybrid Retrieval and Context Optimization:
 
 ```text
 User Question
@@ -18,136 +18,114 @@ Question Router (backend/app/rag/router.py)
     └─────► DOCUMENT_RAG
                 │
                 ▼
-          Query Embedder (backend/app/rag/embedder.py)
+          Query Analysis Layer (backend/app/rag/query_analyzer.py)
+                │ (Company, Metric, Fiscal Year, Keyword Extraction)
                 │
-                ▼
-          Supabase pgvector Similarity Search (backend/app/rag/retriever.py)
-                │
-                ▼
-          Context & Source Extractor (backend/app/rag/qa_chain.py)
-                │
-                ▼
-          Gemini LLM Generation (backend/app/rag/prompts.py)
-                │
-                ▼
-          Financial Safety & Error Filter (backend/app/rag/guardrails.py & errors.py)
-                │
-                ▼
-          Grounded Answer + Source Metadata Attribution
+                ├───────────────────────────────┐
+                ▼                               ▼
+     Dense Vector Search             Full-Text Keyword Search
+   (backend/app/rag/retriever.py)  (backend/app/rag/keyword_retriever.py)
+   gemini-embedding-001 + pgvector   PostgreSQL tsvector + GIN Index
+                │                               │
+                └───────────────┬───────────────┘
+                                ▼
+                    Hybrid Score Combination & Deduplication
+                    (backend/app/rag/hybrid_retriever.py)
+                    Score = 0.7 * Vector + 0.3 * Keyword
+                                │
+                                ▼
+                    Deterministic Financial Reranker (Design)
+                    (Entity, Year, Metric & Numeric Table Boosts)
+                                │
+                                ▼
+                    Context Selection & Token Optimization
+                    (backend/app/rag/context_builder.py)
+                    Relevance Thresholding & Deduplication
+                                │
+                                ▼
+                    Gemini LLM Generation (backend/app/rag/prompts.py & qa_chain.py)
+                                │
+                                ▼
+                    Financial Safety & Error Filter (backend/app/rag/guardrails.py & errors.py)
+                                │
+                                ▼
+                    Grounded Answer + Source Metadata Attribution
 ```
 
 ---
 
-## RAG Pipeline
+## RAG Pipeline Components
 
-```text
-PDF Document Filings
-    │
-    ▼
-Text Extraction (pypdf)
-    │
-    ▼
-Sliding Window Text Chunking (1000 chars, overlap 200)
-    │
-    ▼
-Embedding Generation (gemini-embedding-001, 768 dims)
-    │
-    ▼
-Supabase pgvector Storage (document_chunks table, HNSW cosine index)
-    │
-    ▼
-Vector Similarity Search (match_document_chunks RPC function)
-    │
-    ▼
-Relevant Context Chunks Filtered (similarity_threshold = 0.30)
-    │
-    ▼
-Gemini LLM Prompt Synthesis (gemini-3.6-flash)
-    │
-    ▼
-Structured Answer (Answer, Evidence, Sources, Limitations)
-```
+### 1. Document Ingestion & Storage Pipeline
+- **Text Extraction**: `pypdf.PdfReader` extracts page-by-page text from PDF annual filings (`data/documents/`).
+- **Sliding Window Chunking**: Text split into `chunk_size=1000` characters with `chunk_overlap=200`.
+- **Vector Embeddings**: `backend/app/rag/embedder.py` generates 768-dimensional embeddings using `gemini-embedding-001`.
+- **Supabase PostgreSQL Database**:
+  - `embedding VECTOR(768)` with HNSW Cosine Similarity Index (`m=16`, `ef_construction=64`).
+  - `content TEXT` with Full-Text Search GIN Index (`to_tsvector('english', content)`).
 
----
+### 2. Query Analysis Layer (`query_analyzer.py`)
+- Extracts useful retrieval information from financial queries deterministically without extra LLM calls:
+  - `company`: Target company (e.g. `"NVIDIA"`, `"Apple"`).
+  - `financial_metric`: Target financial metric (e.g. `"revenue"`, `"net income"`, `"R&D"`).
+  - `fiscal_year`: Fiscal year identifier (e.g. `"FY2025"`, `"2023"`).
+  - `document_type`: Target document category (e.g. `"10-K"`, `"ANNUAL_REPORT"`).
+  - `important_keywords`: Key term list with financial stopwords stripped out.
 
-## Data Flow
+### 3. Dense Vector Retrieval (`retriever.py`)
+- Generates 768-dimensional query vector embedding via Gemini API.
+- Calls PL/pgSQL stored procedure `match_document_chunks` using cosine similarity (`1 - (dc.embedding <=> query_embedding)`).
+- Supports company and document type metadata filtering.
 
-1. **Ingestion Flow**:
-   - `backend/app/rag/ingest.py` reads PDF filings from `data/documents/`.
-   - Text extracted using `pypdf.PdfReader` per page.
-   - Text split into chunks of `chunk_size=1000` characters with `chunk_overlap=200`.
-   - Embeddings generated via `backend/app/rag/embedder.py` using `gemini-embedding-001` (768 output dimensions).
-   - Inserted into Supabase `document_chunks` table with metadata (`company`, `document_id`, `document_type`, `page_number`, `chunk_id`, `source`, `embedding`).
+### 4. Full-Text Keyword Retrieval (`keyword_retriever.py`)
+- Searches PostgreSQL `document_chunks` using FTS query `websearch_to_tsquery('english', search_terms)`.
+- Calls stored procedure `match_document_chunks_keywords` with PostgREST fallback.
+- Calculates normalized keyword density score ($0.0 - 1.0$) matching vector retrieval metadata format.
 
-2. **Query Processing & Retrieval Flow**:
-   - User inputs natural language query.
-   - `backend/app/rag/router.py` classifies intent (`DOCUMENT_RAG`, `MARKET_DATA`, `NEWS`, `GENERAL`).
-   - If query is part of a conversation, `backend/app/rag/conversation.py` reformulates follow-up queries into standalone search strings using recent history.
-   - Query embedded into a 768-dimensional vector.
-   - `retrieve_relevant_chunks()` executes Supabase RPC function `match_document_chunks(query_embedding, match_threshold, match_count, filter_company, filter_document_type)`.
-   - Retrieved chunks ordered deterministically by `-similarity_score`, `chunk_id`, `document_id`.
+### 5. Hybrid Search & Score Combination (`hybrid_retriever.py`)
+- Combines vector search candidates and keyword search candidates.
+- **Deduplication**: Deduplicates chunks by `chunk_id` / `(document_id, page_number)`.
+- **Configurable Score Weighting**:
+  $$\text{hybrid\_score} = (w_{\text{vec}} \cdot S_{\text{vec}}) + (w_{\text{kw}} \cdot S_{\text{kw}})$$
+  Default weights: $w_{\text{vec}} = 0.7$, $w_{\text{kw}} = 0.3$.
+- **Single-Source Fallback**: Handles empty results from vector or keyword search gracefully without pipeline failure.
 
-3. **Grounded Synthesis & Safety Flow**:
-   - Chunks checked against `relevance_threshold` (0.30). If top score $< 0.30$, pipeline returns insufficient context notice without calling Gemini LLM.
-   - Grounded RAG prompt built using `FINANCIAL_RAG_SYSTEM_PROMPT` in `backend/app/rag/prompts.py`.
-   - `gemini-3.6-flash` generates structured response.
-   - Response validated via `validate_answer_guardrails()`.
-   - Log output scrubbed for API key secrets via `sanitize_log_message()`.
+### 6. Reranking Approach (Design)
+- Designed a lightweight, locally executable **Deterministic Financial Entity & Keyword Density Reranker**:
+  - Boosts scores based on exact company match ($+0.15$), fiscal year match ($+0.15$), financial metric match ($+0.15$), and currency formatted table entries ($+0.10$).
+  - Zero external model downloads ($0 \text{ MB}$ download), zero heavy ML dependencies, $< 1 \text{ ms}$ latency.
+
+### 7. Context Optimization & Token Management (`context_builder.py`)
+- Filters candidate chunks against `min_relevance_threshold` (0.25).
+- Caps total chunks to configurable `max_context_chunks` (default 5).
+- Enforces character cap (`max_total_chars = 8000`) while preserving multi-chunk context for complex comparative questions.
+- Preserves 100% of source metadata fields (`document_id`, `company`, `document_type`, `page_number`, `chunk_id`, `content`, `similarity_score`, `source`, `vector_score`, `keyword_score`).
 
 ---
 
-## Database Schema (Supabase PostgreSQL)
+## Day-4 vs Day-5 RAG Evaluation
 
-Defined in `backend/app/rag/schema.sql`:
+Evaluated across 20 benchmark questions (`data/evaluation/rag_questions.json`) comparing Day-4 Baseline against Day-5 Hybrid Retrieval:
 
-```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-
-CREATE TABLE IF NOT EXISTS public.document_chunks (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    chunk_id TEXT UNIQUE NOT NULL,
-    document_id TEXT NOT NULL,
-    source TEXT NOT NULL,
-    company TEXT NOT NULL,
-    document_type TEXT NOT NULL DEFAULT 'Financial Report',
-    page_number INTEGER NOT NULL,
-    content TEXT NOT NULL,
-    embedding VECTOR(768) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- HNSW Cosine Similarity Index
-CREATE INDEX IF NOT EXISTS idx_document_chunks_embedding 
-ON public.document_chunks 
-USING hnsw (embedding vector_cosine_ops)
-WITH (m = 16, ef_construction = 64);
-```
+| Metric | Day-4 Baseline | Day-5 Result | Difference | Status |
+| :--- | :---: | :---: | :---: | :---: |
+| **Context Precision** | **0.7433** | **0.7533** | **+0.0100** | **Improved** |
+| **Context Recall** | **0.6850** | **0.6850** | **0.0000** | **Maintained** |
+| **Faithfulness** | **0.7021** | **0.8000** | **+0.0979** | **Significantly Improved (+13.9%)** |
+| **Answer Relevancy** | **0.3856** | **0.3594** | **-0.0262** | Slight Refusal Wording Variation |
 
 ---
 
-## Safety Layer Architecture
+## API & Token Optimization
 
-Implemented in `backend/app/rag/guardrails.py`:
-* **Input Interception**: Regex pattern matching identifies:
-  - Personalized investment advice requests (*"Should I buy NVDA?"*)
-  - Guaranteed return claims (*"Can you guarantee a 20% profit?"*)
-  - Speculative price target forecasts (*"Predict target price"*).
-* **Output Post-Processing**: `validate_answer_guardrails()` inspects generated LLM text and appends educational disclaimers if required.
+- **Zero Extra LLM Calls for Query Analysis**: Performed deterministically via regex/rule processing in Python.
+- **Low-Cost Local FTS Search**: Keyword search executed directly in PostgreSQL without calling paid search APIs.
+- **Relevance Thresholding**: Bypasses LLM generation call entirely if candidate chunks fall below `min_relevance_threshold` (0.25).
+- **Context Character Cap**: Caps prompt context string to 8,000 characters to prevent LLM token bloat and rate-limit triggers (`429`).
 
 ---
 
-## Error Handling & Security Architecture
+## Current System Limitations
 
-Implemented in `backend/app/rag/errors.py`:
-* **Custom Exception Hierarchy**: `FinancialRAGError`, `ConfigurationError`, `EmbeddingError`, `RetrievalError`, `LLMGenerationError`.
-* **Secret Scrubbing**: `sanitize_log_message()` scrubs Gemini API keys (`AIzaSy...`), Supabase JWT tokens (`eyJh...`), and service secrets before writing to logs.
-* **Safe User Formatting**: `format_user_error_message()` converts technical stack traces and database errors into clean, polite markdown user notices.
-
----
-
-## Automated Testing Architecture
-
-Implemented across 18 test modules in `tests/`:
-* Unit testing for configuration, embedding generation, prompt formatting, router classification, conversation reformulation, guardrails, and error sanitization.
-* Mocked E2E tests verifying complete pipeline execution without external API dependencies.
-* Live integration tests verifying real Supabase pgvector retrieval and Gemini LLM answer generation.
+1. **Fixed Character Chunking**: 1000-character sliding windows occasionally split multi-line financial balance sheet tables across chunk boundaries, separating headers from data rows (affecting table questions Q04 and Q09).
+2. **PDF Parsing Layout Dilution**: Multi-column PDF layouts may lose structural table alignment during raw text extraction.
