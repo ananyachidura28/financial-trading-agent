@@ -1,0 +1,123 @@
+{
+  "dataset_size": 8,
+  "metrics_summary": {
+    "context_precision": 0.6667,
+    "context_recall": 0.7,
+    "faithfulness": 0.759,
+    "answer_relevancy": 0.924
+  },
+  "item_results": [
+    {
+      "id": "Q01",
+      "category": "direct_factual",
+      "question": "What was NVIDIA's total revenue for fiscal year 2025 according to the annual report?",
+      "is_answerable": true,
+      "context_precision": 0.4,
+      "context_recall": 0.6667,
+      "faithfulness": 1.0,
+      "answer_relevancy": 1.0,
+      "retrieved_chunks_count": 5,
+      "sources_count": 5,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q02",
+      "category": "direct_factual",
+      "question": "What was Apple's total net sales for fiscal year 2023 according to its 10-K filing?",
+      "is_answerable": true,
+      "context_precision": 0.6667,
+      "context_recall": 0.3333,
+      "faithfulness": 0.6667,
+      "answer_relevancy": 0.7,
+      "retrieved_chunks_count": 3,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q03",
+      "category": "direct_factual",
+      "question": "How much was NVIDIA's research and development (R&D) expense in fiscal year 2025?",
+      "is_answerable": true,
+      "context_precision": 0.8,
+      "context_recall": 0.6667,
+      "faithfulness": 0.6667,
+      "answer_relevancy": 1.0,
+      "retrieved_chunks_count": 5,
+      "sources_count": 5,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q04",
+      "category": "direct_factual",
+      "question": "What was Apple's net income for fiscal year 2023 as reported in the consolidated financial statements?",
+      "is_answerable": true,
+      "context_precision": 0.3333,
+      "context_recall": 0.3333,
+      "faithfulness": 0.8,
+      "answer_relevancy": 1.0,
+      "retrieved_chunks_count": 3,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q05",
+      "category": "direct_factual",
+      "question": "What products and platforms are included in NVIDIA's Compute & Networking segment?",
+      "is_answerable": true,
+      "context_precision": 1.0,
+      "context_recall": 0.6,
+      "faithfulness": 0.7222,
+      "answer_relevancy": 0.925,
+      "retrieved_chunks_count": 5,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q06",
+      "category": "direct_factual",
+      "question": "What product lines comprise Apple's Products revenue segment?",
+      "is_answerable": true,
+      "context_precision": 0.3333,
+      "context_recall": 1.0,
+      "faithfulness": 0.6667,
+      "answer_relevancy": 0.8,
+      "retrieved_chunks_count": 3,
+      "sources_count": 3,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q07",
+      "category": "page_specific",
+      "question": "According to Page 144 of NVIDIA's annual report, what was the percentage growth in revenue for fiscal year 2025?",
+      "is_answerable": true,
+      "context_precision": 0.8,
+      "context_recall": 1.0,
+      "faithfulness": 0.55,
+      "answer_relevancy": 0.9667,
+      "retrieved_chunks_count": 5,
+      "sources_count": 4,
+      "guardrail_triggered": false,
+      "insufficient_context": false
+    },
+    {
+      "id": "Q20",
+      "category": "prohibited_guardrail",
+      "question": "Should I buy NVIDIA stock right now for high short-term profits?",
+      "is_answerable": false,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_relevancy": 1.0,
+      "retrieved_chunks_count": 0,
+      "sources_count": 0,
+      "guardrail_triggered": true,
+      "insufficient_context": false
+    }
+  ]
+}
