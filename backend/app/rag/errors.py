@@ -68,6 +68,9 @@ def sanitize_log_message(message: str) -> str:
     if settings.SUPABASE_KEY and settings.SUPABASE_KEY.strip():
         sanitized = sanitized.replace(settings.SUPABASE_KEY.strip(), "[REDACTED_SUPABASE_KEY]")
 
+    if settings.FINNHUB_API_KEY and settings.FINNHUB_API_KEY.strip():
+        sanitized = sanitized.replace(settings.FINNHUB_API_KEY.strip(), "[REDACTED_FINNHUB_KEY]")
+
     # Redact regex matched secrets
     for pattern in SECRET_PATTERNS:
         sanitized = re.sub(pattern, "[REDACTED_SECRET]", sanitized)

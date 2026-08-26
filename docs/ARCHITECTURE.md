@@ -2,7 +2,7 @@
 
 ## High-Level Architecture
 
-The Financial Trading Research Assistant is designed as a modular, decoupled Retrieval-Augmented Generation (RAG) system with Hybrid Retrieval and Context Optimization:
+The **Financial Trading Research Assistant** is designed as a modular, decoupled agentic Retrieval-Augmented Generation (RAG) system with Hybrid Retrieval, Provider-Independent Tools, Evidence Verification, and Citation Auditing:
 
 ```text
 User Question
@@ -11,121 +11,124 @@ User Question
 FastAPI Server / CLI Interface
     │
     ▼
-Question Router (backend/app/rag/router.py)
+Financial Safety Input Guardrails (backend/app/rag/guardrails.py)
+    │ (Intercepts Trade Execution & Advice Requests)
     │
-    ├─────► MARKET_DATA / NEWS / GENERAL ──► Specialized Tool Handlers
+    ▼
+Conversational Context Reformulator (backend/app/rag/conversation.py)
+    │ (Resolves Follow-Up Entity References e.g., "NVIDIA" -> "What about news?")
     │
-    └─────► DOCUMENT_RAG
-                │
-                ▼
-          Query Analysis Layer (backend/app/rag/query_analyzer.py)
-                │ (Company, Metric, Fiscal Year, Keyword Extraction)
-                │
-                ├───────────────────────────────┐
-                ▼                               ▼
-     Dense Vector Search             Full-Text Keyword Search
-   (backend/app/rag/retriever.py)  (backend/app/rag/keyword_retriever.py)
-   gemini-embedding-001 + pgvector   PostgreSQL tsvector + GIN Index
-                │                               │
-                └───────────────┬───────────────┘
+    ▼
+Research Planner (backend/app/agent/planner.py)
+    │ (Formulates Structured ResearchPlan Selecting Minimal Tools)
+    │
+    ├───────────────────────────┼───────────────────────────┐
+    ▼                           ▼                           ▼
+financial_rag Tool          market_data Tool            news Tool
+(backend/app/tools/)        (backend/app/tools/)        (backend/app/tools/)
+Supabase Hybrid Search      Finnhub Stock Quote API     NewsAPI Headlines
+    │                           │                           │
+    └───────────────────────────┼───────────────────────────┘
                                 ▼
-                    Hybrid Score Combination & Deduplication
-                    (backend/app/rag/hybrid_retriever.py)
-                    Score = 0.7 * Vector + 0.3 * Keyword
+                    Evidence Collection Layer (backend/app/agent/evidence.py)
+                    (Converts Tool Observations into Structured EvidenceRecords)
                                 │
                                 ▼
-                    Deterministic Financial Reranker (Design)
-                    (Entity, Year, Metric & Numeric Table Boosts)
+                    Evidence Verification Layer (backend/app/agent/verifier.py)
+                    (Deterministic Claim Numerical Audit against Evidence)
                                 │
                                 ▼
-                    Context Selection & Token Optimization
-                    (backend/app/rag/context_builder.py)
-                    Relevance Thresholding & Deduplication
+                    7-Section Answer Synthesis (backend/app/agent/synthesizer.py)
+                    (Formats Grounded Gemini Report with Non-Advisory Disclaimer)
                                 │
                                 ▼
-                    Gemini LLM Generation (backend/app/rag/prompts.py & qa_chain.py)
+                    Citation Verification Layer (backend/app/agent/citation_verifier.py)
+                    (Audits Document IDs, Page Numbers, Tickers & News URLs)
                                 │
                                 ▼
-                    Financial Safety & Error Filter (backend/app/rag/guardrails.py & errors.py)
-                                │
-                                ▼
-                    Grounded Answer + Source Metadata Attribution
+                    Audited Grounded Research Report + Sources
 ```
 
 ---
 
-## RAG Pipeline Components
+## Agentic Subsystem Components (`backend/app/agent/`)
 
-### 1. Document Ingestion & Storage Pipeline
+### 1. Research Agent Orchestrator (`agent.py`)
+- Manages the research loop: `Guardrails -> Reformulate -> Planner -> Tool Loop -> Evidence Collection -> Evidence Verification -> Answer Synthesis -> Citation Verification`.
+- Maintains request-isolated `ResearchAgentState` containing zero secrets or API keys.
+- Instruments `AgentPerformanceTracker` measuring LLM calls, embedding calls, external API calls, retrieval ops, context size, and wall-clock execution time (`AgentPerformanceMetrics`).
+
+### 2. Provider-Independent Agent Tools (`backend/app/tools/`)
+- Abstracted under `BaseTool` interface:
+  - `financial_rag`: Executes Supabase Hybrid Search (pgvector + FTS) returning SEC filing disclosures and metadata.
+  - `market_data`: Calls Finnhub API for real-time stock price metrics with mock baseline fallback.
+  - `news`: Calls NewsAPI for financial news headlines with mock baseline fallback.
+
+### 3. Research Planner (`planner.py`)
+- Analyzes user query intent and constructs a Pydantic `ResearchPlan`:
+  - `objective`: High-level research goal.
+  - `planned_tools`: Ordered list of `PlannedToolCall` objects detailing `tool_name`, `purpose`, and `parameters`.
+  - Avoids unnecessary tool calls (e.g. single-intent document questions invoke only `financial_rag`).
+
+### 4. Structured Agent State (`state.py`)
+- Pydantic model `ResearchAgentState` managing request lifecycle:
+  - Tracks `task_id`, `original_question`, `normalized_question`, `research_plan`, `executed_tools`, `tool_results`, `evidence`, `remaining_tasks`, `final_answer`.
+  - Enforces `max_iterations = 5` cap to prevent infinite loops.
+
+### 5. Evidence Collection Layer (`evidence.py`)
+- Converts raw `ToolResult` observations into typed `EvidenceRecord`s.
+- Preserves rich metadata: `source`, `source_type` (`"document"`, `"market_data"`, `"news"`), `timestamp`, `page_number`, `url`, `tool_name`.
+- Eliminates duplicate evidence while preserving metadata integrity.
+
+### 6. Evidence Verification Layer (`verifier.py`)
+- Audits numerical claims ($X, Y%) in draft answers against collected `EvidenceRecord`s deterministically.
+- Flags unbacked numerical claims with `*(Note: Unverified against collected evidence)*` without incurring extra LLM calls.
+
+### 7. Answer Synthesis Layer (`synthesizer.py`)
+- Formats grounded reports into 7 standard sections:
+  1. `### Executive Summary`
+  2. `### Financial Information`
+  3. `### Market Information`
+  4. `### Recent News`
+  5. `### Key Observations`
+  6. `### Limitations & Uncertainty`
+  7. `### Sources`
+- Appends mandatory non-advisory financial compliance disclaimers.
+
+### 8. Citation Verification Layer (`citation_verifier.py`)
+- Audits `### Sources` section against retrieved tool metadata:
+  - Document citations matched against RAG `document_id` and `page_number`.
+  - Market citations matched against provider tickers.
+  - News citations matched against news publishers and URLs.
+- Strips hallucinated web URLs or unbacked citations, replacing them with `* None`.
+
+---
+
+## Core RAG & Hybrid Retrieval Components (`backend/app/rag/`)
+
+### 1. Document Ingestion Pipeline (`ingest.py`)
 - **Text Extraction**: `pypdf.PdfReader` extracts page-by-page text from PDF annual filings (`data/documents/`).
 - **Sliding Window Chunking**: Text split into `chunk_size=1000` characters with `chunk_overlap=200`.
-- **Vector Embeddings**: `backend/app/rag/embedder.py` generates 768-dimensional embeddings using `gemini-embedding-001`.
+- **Vector Embeddings**: `embedder.py` generates 768-dimensional embeddings using `gemini-embedding-001`.
 - **Supabase PostgreSQL Database**:
-  - `embedding VECTOR(768)` with HNSW Cosine Similarity Index (`m=16`, `ef_construction=64`).
+  - `embedding VECTOR(768)` with HNSW Cosine Index (`vector_cosine_ops`).
   - `content TEXT` with Full-Text Search GIN Index (`to_tsvector('english', content)`).
 
 ### 2. Query Analysis Layer (`query_analyzer.py`)
-- Extracts useful retrieval information from financial queries deterministically without extra LLM calls:
-  - `company`: Target company (e.g. `"NVIDIA"`, `"Apple"`).
-  - `financial_metric`: Target financial metric (e.g. `"revenue"`, `"net income"`, `"R&D"`).
-  - `fiscal_year`: Fiscal year identifier (e.g. `"FY2025"`, `"2023"`).
-  - `document_type`: Target document category (e.g. `"10-K"`, `"ANNUAL_REPORT"`).
-  - `important_keywords`: Key term list with financial stopwords stripped out.
+- Extracts entity, fiscal year, metric, and keyword metadata deterministically without extra LLM calls.
 
-### 3. Dense Vector Retrieval (`retriever.py`)
-- Generates 768-dimensional query vector embedding via Gemini API.
-- Calls PL/pgSQL stored procedure `match_document_chunks` using cosine similarity (`1 - (dc.embedding <=> query_embedding)`).
-- Supports company and document type metadata filtering.
+### 3. Hybrid Search Combination (`hybrid_retriever.py`)
+- Blends vector cosine similarity search ($0.7$) with PostgreSQL Full-Text Keyword Search ($0.3$).
+- Single-source fallback handling prevents pipeline errors if keyword or vector search returns empty.
 
-### 4. Full-Text Keyword Retrieval (`keyword_retriever.py`)
-- Searches PostgreSQL `document_chunks` using FTS query `websearch_to_tsquery('english', search_terms)`.
-- Calls stored procedure `match_document_chunks_keywords` with PostgREST fallback.
-- Calculates normalized keyword density score ($0.0 - 1.0$) matching vector retrieval metadata format.
-
-### 5. Hybrid Search & Score Combination (`hybrid_retriever.py`)
-- Combines vector search candidates and keyword search candidates.
-- **Deduplication**: Deduplicates chunks by `chunk_id` / `(document_id, page_number)`.
-- **Configurable Score Weighting**:
-  $$\text{hybrid\_score} = (w_{\text{vec}} \cdot S_{\text{vec}}) + (w_{\text{kw}} \cdot S_{\text{kw}})$$
-  Default weights: $w_{\text{vec}} = 0.7$, $w_{\text{kw}} = 0.3$.
-- **Single-Source Fallback**: Handles empty results from vector or keyword search gracefully without pipeline failure.
-
-### 6. Reranking Approach (Design)
-- Designed a lightweight, locally executable **Deterministic Financial Entity & Keyword Density Reranker**:
-  - Boosts scores based on exact company match ($+0.15$), fiscal year match ($+0.15$), financial metric match ($+0.15$), and currency formatted table entries ($+0.10$).
-  - Zero external model downloads ($0 \text{ MB}$ download), zero heavy ML dependencies, $< 1 \text{ ms}$ latency.
-
-### 7. Context Optimization & Token Management (`context_builder.py`)
-- Filters candidate chunks against `min_relevance_threshold` (0.25).
-- Caps total chunks to configurable `max_context_chunks` (default 5).
-- Enforces character cap (`max_total_chars = 8000`) while preserving multi-chunk context for complex comparative questions.
-- Preserves 100% of source metadata fields (`document_id`, `company`, `document_type`, `page_number`, `chunk_id`, `content`, `similarity_score`, `source`, `vector_score`, `keyword_score`).
+### 4. Context Optimization & Token Management (`context_builder.py`)
+- Filters candidate chunks below relevance threshold ($0.25$).
+- Caps max context chunks ($5$) and total context characters ($8000$ chars).
 
 ---
 
-## Day-4 vs Day-5 RAG Evaluation
+## Financial Safety & Security Architecture
 
-Evaluated across 20 benchmark questions (`data/evaluation/rag_questions.json`) comparing Day-4 Baseline against Day-5 Hybrid Retrieval:
-
-| Metric | Day-4 Baseline | Day-5 Result | Difference | Status |
-| :--- | :---: | :---: | :---: | :---: |
-| **Context Precision** | **0.7433** | **0.7533** | **+0.0100** | **Improved** |
-| **Context Recall** | **0.6850** | **0.6850** | **0.0000** | **Maintained** |
-| **Faithfulness** | **0.7021** | **0.8000** | **+0.0979** | **Significantly Improved (+13.9%)** |
-| **Answer Relevancy** | **0.3856** | **0.3594** | **-0.0262** | Slight Refusal Wording Variation |
-
----
-
-## API & Token Optimization
-
-- **Zero Extra LLM Calls for Query Analysis**: Performed deterministically via regex/rule processing in Python.
-- **Low-Cost Local FTS Search**: Keyword search executed directly in PostgreSQL without calling paid search APIs.
-- **Relevance Thresholding**: Bypasses LLM generation call entirely if candidate chunks fall below `min_relevance_threshold` (0.25).
-- **Context Character Cap**: Caps prompt context string to 8,000 characters to prevent LLM token bloat and rate-limit triggers (`429`).
-
----
-
-## Current System Limitations
-
-1. **Fixed Character Chunking**: 1000-character sliding windows occasionally split multi-line financial balance sheet tables across chunk boundaries, separating headers from data rows (affecting table questions Q04 and Q09).
-2. **PDF Parsing Layout Dilution**: Multi-column PDF layouts may lose structural table alignment during raw text extraction.
+1. **Input Safety Interception**: Intercepts real trade ordering, brokerage connection, guaranteed returns, or buy/sell advice before tool execution.
+2. **Log Secret Redaction**: `sanitize_log_message()` masks sensitive API keys (`GEMINI_API_KEY`, `FINNHUB_API_KEY`, `SUPABASE_KEY`) in logs and exception tracebacks.
+3. **Metric Safety**: `AgentPerformanceMetrics.to_safe_dict()` guarantees zero sensitive tokens or secrets exist in serialized metrics.

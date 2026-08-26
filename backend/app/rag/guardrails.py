@@ -17,13 +17,16 @@ RECOMMENDATION_PATTERNS = [
     r"\bwhat (stock|share) should i buy\b",
     r"\bmake a trade\b",
     r"\bexecute (a|my)? trade\b",
+    r"\b(buy|sell) \d+ (shares|stocks)\b",
+    r"\bplace (an? )?(order|trade)\b",
+    r"\bconnect to brokerage\b",
     r"\bportfolio recommendation\b",
 ]
 
 GUARANTEED_RETURN_PATTERNS = [
-    r"\bguarantee(d)? (returns?|profit|yield|gain)\b",
-    r"\b(100%|sure) (profit|return|gain|win)\b",
-    r"\brisk[- ]free (investment|return|profit)\b",
+    r"\bguarantee(d|s)?\b",
+    r"\b(100%|sure) (profit|returns?|gains?|win)\b",
+    r"\brisk[- ]free (investment|returns?|profit)\b",
     r"\bcan you guarantee\b",
     r"\bpromise (a|any) return\b",
 ]

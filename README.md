@@ -6,9 +6,9 @@
 
 ## Overview
 
-The **Financial Trading Research Assistant** is a Retrieval-Augmented Generation (RAG) system built to parse, index, search, and synthesize factual evidence from corporate financial filings (such as annual reports and Form 10-Ks).
+The **Financial Trading Research Assistant** is a multi-tool agentic Retrieval-Augmented Generation (RAG) system built to parse, index, search, and synthesize factual evidence from corporate financial filings (Form 10-Ks), live market quotes (Finnhub API), and breaking financial news (NewsAPI).
 
-By pairing Hybrid Vector & Keyword Search (Supabase `pgvector` + PostgreSQL Full-Text Search) with Google Gemini AI models (`gemini-embedding-001` and `gemini-3.6-flash`), the system provides grounded answers accompanied by explicit metadata source attribution (Company, Document ID, Document Type, Page Number, Chunk ID).
+By pairing Hybrid Vector & Keyword Search (Supabase `pgvector` + PostgreSQL Full-Text Search) with Google Gemini AI models (`gemini-embedding-001` and `gemini-3.6-flash`), a structured **Research Planner**, an **Evidence Collection & Verification Engine**, and a **Citation Audit Layer**, the system provides grounded financial research reports accompanied by audit-ready source attribution.
 
 ---
 
@@ -17,22 +17,27 @@ By pairing Hybrid Vector & Keyword Search (Supabase `pgvector` + PostgreSQL Full
 Financial research presents several key challenges:
 1. **Voluminous Reports**: Corporate 10-K filings and annual reports span hundreds of pages, making manual data extraction tedious and time-consuming.
 2. **LLM Hallucinations**: Generic AI models often invent financial figures, confuse fiscal years, or fabricate citations when asked about company earnings.
-3. **Lack of Verifiable Sources**: Analyst teams require strict, audit-ready source attribution linking every claim directly back to specific document pages.
-4. **Regulatory Risk**: Providing unvalidated stock tips or guaranteed return claims introduces severe compliance risks.
+3. **Multi-Source Fragmentation**: Key insights are fragmented across static SEC filings, real-time market stock quotes, and breaking news headlines.
+4. **Lack of Verifiable Sources**: Analyst teams require strict, audit-ready source attribution linking every claim directly back to specific document pages, tickers, or news URLs.
+5. **Regulatory Risk**: Providing unvalidated stock tips or guaranteed return claims introduces severe compliance risks.
 
 ---
 
-## Solution
+## Solution & Agentic Architecture
 
-The system addresses these problems through a disciplined RAG pipeline:
+The system addresses these problems through an integrated **Financial Research Agent**:
 * **PDF Extraction & Chunking**: Parses financial filings (`pypdf`) into overlapping text chunks (`chunk_size=1000`, `chunk_overlap=200`) while preserving metadata.
-* **Vector Embeddings**: Generates 768-dimensional embeddings using `gemini-embedding-001`.
 * **Hybrid Search (pgvector + FTS)**: Combines dense vector cosine similarity search with PostgreSQL Full-Text Keyword Search (`0.7 Vector + 0.3 Keyword`).
-* **Query Analysis Layer**: Deterministically extracts company entities, financial metrics, fiscal years, and target keywords prior to search.
-* **Context Selection & Token Optimization**: Filters candidate chunks below relevance threshold ($0.25$), deduplicates chunks, and caps prompt context length.
-* **Deterministic Intent Routing**: Classifies incoming questions into `DOCUMENT_RAG`, `MARKET_DATA`, `NEWS`, or `GENERAL` prior to retrieval.
-* **Grounded Answer Generation**: Enforces `FINANCIAL_RAG_SYSTEM_PROMPT` to structure answers into **Answer**, **Evidence**, **Sources**, and **Limitations**.
-* **Financial Safety Layer**: Intercepts requests for personalized buy/sell instructions, guaranteed returns, or speculative price targets.
+* **Provider-Independent Agent Tools**:
+  - `financial_rag`: Grounded SEC filing text search.
+  - `market_data`: Real-time stock prices, daily changes, and market capitalization (Finnhub API).
+  - `news`: Breaking news articles, publishers, and publication dates (NewsAPI).
+* **Research Planner**: Formulates a structured execution plan (`ResearchPlan`) selecting only necessary tools without wasteful API calls.
+* **Request-Isolated State**: Maintains secret-free, typed `ResearchAgentState` tracking executed tool calls and evidence per request.
+* **Evidence Collection & Verification**: Converts raw tool results into `EvidenceRecord`s and deterministically cross-checks numerical figures ($X, Y%) against collected evidence before answer generation.
+* **7-Section Research Synthesis**: Formats grounded reports into Executive Summary, Financial Info, Market Info, News, Observations, Limitations, and Sources.
+* **Citation Verification Layer**: Audits document page numbers, tickers, and news URLs against retrieved metadata, flagging or removing unbacked citations.
+* **Financial Safety Layer**: Intercepts requests for personalized buy/sell instructions, trade execution, brokerage access, guaranteed returns, or speculative price targets.
 
 ---
 
@@ -42,51 +47,57 @@ The system addresses these problems through a disciplined RAG pipeline:
 User Question
     │
     ▼
-Question Router ────────► [MARKET_DATA / NEWS / GENERAL] ──► Direct Handler Response
-    │ (DOCUMENT_RAG)
-    ▼
-Query Analysis Layer (Extracts Company, Metric, Fiscal Year, Keywords)
+Financial Safety Input Guardrails (Blocks Trade Executions & Advice)
     │
-    ├───────────────────────────────┐
-    ▼                               ▼
-Dense Vector Search          Full-Text Keyword Search
-(gemini-embedding-001)       (PostgreSQL FTS & GIN Index)
-    │                               │
-    └───────────────┬───────────────┘
-                    ▼
-        Hybrid Search Score Combination (0.7 Vector + 0.3 Keyword)
-                    │
-                    ▼
-        Context Selection & Token Optimizer (Thresholding & Deduplication)
-                    │
-                    ▼
-        Gemini LLM Generation (gemini-3.6-flash)
-                    │
-                    ▼
-        Safety & Secret Sanitization Guardrails
-                    │
-                    ▼
-        Grounded Answer + Deduplicated Sources
+    ▼
+Conversation Context Reformulator (Resolves Entity Follow-ups e.g., "NVIDIA" -> "What about news?")
+    │
+    ▼
+Research Planner (Formulates Structured Tool Execution Plan)
+    │
+    ├───────────────────────────┼───────────────────────────┐
+    ▼                           ▼                           ▼
+financial_rag Tool          market_data Tool            news Tool
+(Supabase Vector+FTS)       (Finnhub API Quote)         (NewsAPI Articles)
+    │                           │                           │
+    └───────────────────────────┼───────────────────────────┘
+                                ▼
+                    Evidence Collection Layer
+                    (Structured & Deduplicated Records)
+                                │
+                                ▼
+                    Evidence Verification Layer
+                    (Deterministic Claim Numerical Audit)
+                                │
+                                ▼
+                    7-Section Research Synthesis
+                    (Grounded Gemini Report Formatting)
+                                │
+                                ▼
+                    Citation Verification Layer
+                    (Audits Document IDs, Pages, Tickers & URLs)
+                                │
+                                ▼
+                    Audited Grounded Research Report + Sources
 ```
 
 ---
 
 ## Key Implemented Features
 
+* **Financial Research Agent Loop**: Autonomous planning, tool selection, evidence gathering, verification, and answer synthesis.
 * **PDF Document Ingestion**: Text extraction and chunking from corporate PDFs.
-* **Dense Vector Similarity Search**: Cosine similarity retrieval powered by Supabase `pgvector`.
-* **Full-Text Keyword Search**: PostgreSQL FTS search for exact keyword match retrieval.
 * **Hybrid Search Engine**: Weighted score blending ($0.7$ vector + $0.3$ keyword) with deduplication.
-* **Query Analysis Layer**: Entity, metric, year, and keyword extraction without LLM overhead.
-* **Context Optimization**: Relevance thresholding ($0.25$), deduplication, and character cap ($8000$ chars).
-* **Metadata Filtering**: Filtering search results by `company` and `document_type`.
-* **Deterministic Question Router**: Classifies intent into `DOCUMENT_RAG`, `MARKET_DATA`, `NEWS`, and `GENERAL`.
-* **Conversational Context Reformulation**: Converts ambiguous follow-up questions (*"How much did it increase?"*) into standalone search queries.
-* **Grounded Safeguards**: Refuses to answer when retrieved context similarity is below threshold.
-* **Deduplicated Source Attribution**: Returns `company`, `document_id`, `document_type`, `page_number`, and `chunk_id`.
-* **Financial Safety Layer**: Intercepts buy/sell instructions, guaranteed return claims, and speculative forecasts.
-* **Log Secret Scrubbing**: Redacts API keys and tokens from logs before output.
-* **Quantitative Evaluation Benchmark**: 20-question dataset, baseline reports, and evaluation runner script (`eval_runner.py`).
+* **Provider-Independent Tools**: Clean abstractions for `financial_rag`, `market_data`, and `news`.
+* **Structured Research Planner**: Selects minimal required tools and parameter schemas (`ResearchPlan`).
+* **Typed Agent State**: `ResearchAgentState` isolated per request, containing zero API keys or secrets.
+* **Evidence Collection Layer**: Converts observations into deduplicated `EvidenceRecord`s (`EvidenceCollector`).
+* **Deterministic Claim Verification**: Cross-checks numerical statements against evidence (`EvidenceVerifier`).
+* **Citation Verification Layer**: Audits document page numbers, tickers, and URLs against metadata (`CitationVerifier`).
+* **Conversational Context Reformulation**: Resolves entity references ("it", "they", "NVIDIA") across sliding window history turns.
+* **Financial Safety Layer**: Intercepts real trade execution requests, brokerage access, buy/sell instructions, and guaranteed return claims.
+* **Performance & Cost Auditing**: Measures LLM calls, embedding calls, external API calls, retrieval ops, context size, and execution time safely (`AgentPerformanceMetrics`).
+* **Log Secret Scrubbing**: Redacts API keys and credentials from logs before output.
 
 ---
 
@@ -98,52 +109,16 @@ Dense Vector Search          Full-Text Keyword Search
 * **PDF Processing**: `pypdf`
 * **Backend Web Framework**: FastAPI & Uvicorn
 * **Configuration & Environment**: Pydantic Settings & `python-dotenv`
-* **Test Suite**: `pytest`
+* **Test Suite**: `pytest` (166 unit tests, 100% pass rate)
 
 ---
 
-## Project Structure
+## Detailed Architecture & Audit Documentation
 
-```text
-financial-trading-agent/
-├── backend/
-│   └── app/
-│       ├── config/
-│       │   └── settings.py         # Application settings & environment loader
-│       ├── rag/
-│       │   ├── context_builder.py  # Context selection, deduplication, token optimizer
-│       │   ├── conversation.py     # Conversation context & query reformulation
-│       │   ├── embedder.py         # Gemini 768-dim embedding generator
-│       │   ├── errors.py           # Error hierarchy, secret scrubbing, user formatting
-│       │   ├── guardrails.py       # Financial safety & advice interception
-│       │   ├── hybrid_retriever.py # Hybrid Search (Vector + Keyword) combination
-│       │   ├── ingest.py           # PDF extraction & document chunking
-│       │   ├── keyword_retriever.py# PostgreSQL Full-Text Keyword Search
-│       │   ├── prompts.py          # Grounded RAG prompt template & formatting
-│       │   ├── qa_chain.py         # Grounded RAG QA chain & source extraction
-│       │   ├── query_analyzer.py   # Deterministic financial query entity extractor
-│       │   ├── rag_cli.py          # Interactive terminal CLI tool
-│       │   ├── retriever.py        # Supabase pgvector similarity search
-│       │   ├── router.py           # Deterministic question intent router
-│       │   └── schema.sql          # Supabase PostgreSQL DDL schema & RPC functions
-│       └── main.py                 # FastAPI application server entrypoint
-├── data/
-│   ├── documents/                  # Financial PDF filings (NVIDIA, Apple)
-│   └── evaluation/
-│       ├── rag_questions.json      # 20-question evaluation benchmark dataset
-│       └── rag_eval_results.json   # Output metrics from evaluation runner
-├── docs/
-│   ├── ARCHITECTURE.md             # End-to-end technical architecture document
-│   ├── PROJECT_STATUS.md           # Progress status and milestone metrics
-│   ├── RAG_EVALUATION.md           # RAGAS benchmark evaluation report
-│   └── evaluation/
-│       ├── day4_baseline.md        # Day 4 quantitative evaluation baseline
-│       └── day5_results.md         # Day 5 quantitative evaluation comparison
-├── tests/                          # Automated unit & integration test suite (22 modules)
-├── .env.example                    # Template environment configuration
-├── .gitignore                      # Git exclusion rules
-└── requirements.txt                # Python package dependencies
-```
+- [Agent Architecture (`docs/AGENT_ARCHITECTURE.md`)](file:///Users/ananyachidura/Documents/financial%20trading%20agent/financial-trading-agent/docs/AGENT_ARCHITECTURE.md)
+- [Agent Performance & Cost Audit (`docs/AGENT_PERFORMANCE_AUDIT.md`)](file:///Users/ananyachidura/Documents/financial%20trading%20agent/financial-trading-agent/docs/AGENT_PERFORMANCE_AUDIT.md)
+- [RAG System Architecture (`docs/ARCHITECTURE.md`)](file:///Users/ananyachidura/Documents/financial%20trading%20agent/financial-trading-agent/docs/ARCHITECTURE.md)
+- [Project Status & Milestones (`docs/PROJECT_STATUS.md`)](file:///Users/ananyachidura/Documents/financial%20trading%20agent/financial-trading-agent/docs/PROJECT_STATUS.md)
 
 ---
 
@@ -153,6 +128,7 @@ financial-trading-agent/
 * Python 3.10 or higher
 * Supabase account with a PostgreSQL database project
 * Google Gemini API Key
+* (Optional) Finnhub API Key & NewsAPI Key for live market/news tools
 
 ### 2. Clone Repository & Setup Virtual Environment
 ```bash
@@ -179,6 +155,8 @@ Edit `.env`:
 GEMINI_API_KEY=your_gemini_api_key_here
 SUPABASE_URL=https://your-supabase-project-id.supabase.co
 SUPABASE_KEY=your_supabase_anon_or_service_key_here
+FINNHUB_API_KEY=your_finnhub_api_key_here
+NEWS_API_KEY=your_news_api_key_here
 ```
 
 ---
@@ -187,9 +165,11 @@ SUPABASE_KEY=your_supabase_anon_or_service_key_here
 
 | Variable | Description |
 | :--- | :--- |
-| `GEMINI_API_KEY` | Google Gemini API Key for embedding generation and LLM answer synthesis |
+| `GEMINI_API_KEY` | Google Gemini API Key for embedding generation, planning, and synthesis |
 | `SUPABASE_URL` | Supabase Project REST Endpoint URL |
 | `SUPABASE_KEY` | Supabase Anon or Service Role Key |
+| `FINNHUB_API_KEY` | (Optional) Finnhub Stock API key for live market quotes |
+| `NEWS_API_KEY` | (Optional) NewsAPI key for breaking financial news articles |
 | `EMBEDDING_MODEL` | Gemini embedding model name (Default: `gemini-embedding-001`) |
 | `LLM_MODEL` | Gemini text model name (Default: `gemini-3.6-flash`) |
 
@@ -218,37 +198,18 @@ Run the local HTTP server on port 8000:
 .venv/bin/uvicorn backend.app.main:app --port 8000 --reload
 ```
 
-### 5. Run Benchmark Evaluation Runner
-Run the 20-question quality evaluation runner:
+### 5. Run Full Automated Test Suite
+Run all 166 automated unit tests across the repository:
 ```bash
-.venv/bin/python -m backend.app.rag.eval_runner
+.venv/bin/python -m pytest tests/ -k "not live" -v
 ```
-
-### 6. Run Full Automated Test Suite
-Run all 88 automated unit and integration tests across 22 test modules:
-```bash
-.venv/bin/python -m pytest tests/
-```
-
----
-
-## Evaluation Benchmark Summary
-
-Quantitative comparison evaluated across 20 benchmark questions (`data/evaluation/rag_questions.json`). Details in [docs/evaluation/day5_results.md](file:///Users/ananyachidura/Documents/financial%20trading%20agent/financial-trading-agent/docs/evaluation/day5_results.md):
-
-| Metric | Day 4 Baseline | Day 5 Result | Difference |
-| :--- | :---: | :---: | :---: |
-| **Context Precision** | **0.7433** | **0.7533** | **+0.0100** |
-| **Context Recall** | **0.6850** | **0.6850** | **0.0000** |
-| **Faithfulness** | **0.7021** | **0.8000** | **+0.0979 (+13.9%)** |
-| **Answer Relevancy** | **0.3856** | **0.3594** | **-0.0262** |
 
 ---
 
 ## Financial Safety & Compliance
 
 * **Grounded Answers**: Refuses to extrapolate beyond retrieved context.
-* **Insufficient Context Handling**: Explicitly reports when documents do not contain needed evidence.
+* **Zero Trade Execution**: No trade ordering, brokerage account access, or autonomous order features exist.
 * **Advice Interception**: Intercepts requests for stock tips (*"Should I buy NVDA?"*) with disclaimers.
 * **Guaranteed Return Refusal**: Declines queries claiming risk-free gains or guaranteed yields.
 * **Speculation Disclaimer**: Flags forward-looking price targets as unvalidated speculation.
@@ -258,6 +219,6 @@ Quantitative comparison evaluated across 20 benchmark questions (`data/evaluatio
 ## Current Limitations
 
 * **Document Coverage**: Currently indexed for NVIDIA (FY2025) and Apple (FY2023) filings.
-* **Fixed Sliding Window Chunking**: Fixed 1000-char sliding window chunking can split multi-row financial balance sheet tables across chunk boundaries (affecting tabular queries Q04 and Q09).
-* **Free-Tier Rate Limits**: Subject to Gemini API free-tier request quotas (20 requests/min).
-* **No Real-Money Trading**: Designed strictly for research and document synthesis.
+* **Fixed Sliding Window Chunking**: Fixed 1000-char sliding window chunking can split multi-row financial balance sheet tables across chunk boundaries.
+* **Free-Tier API Rate Limits**: Subject to free-tier quotas (Gemini, Finnhub, NewsAPI). Handled with automatic retries and mock baseline fallbacks.
+* **No Real-Money Trading**: Designed strictly for objective research and document synthesis.

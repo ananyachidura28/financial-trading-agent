@@ -106,6 +106,12 @@ def rule_based_reformulate(question: str, history: List[Dict[str, str]]) -> str:
         elif "what about its" in q_lower:
             replaced = re.sub(r"\bwhat about its\b", f"What is {company_name}'s", q_lower, flags=re.IGNORECASE)
             return replaced.capitalize()
+        elif re.search(r"\bwhat about (recent )?news\b", q_lower) or q_lower in ("recent news", "news", "news updates"):
+            return f"What is the recent news for {company_name}?"
+        elif re.search(r"\bwhat about (its )?stock price\b", q_lower) or "stock price" in q_lower or "share price" in q_lower:
+            return f"What is the current stock price for {company_name}?"
+        elif re.search(r"\bwhat about (its )?financials\b", q_lower) or "financial performance" in q_lower:
+            return f"Analyze {company_name}'s financial performance."
 
     return clean_q
 
